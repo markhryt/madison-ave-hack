@@ -1,0 +1,11 @@
+# Event page (localhost-nyc.com), read Dec 11 2026 ~10:30 AM ET
+
+- Schedule: 9:00 check-in; 10:00 kickoff (Plug and Play, Base44, Oasis walkthrough); 10:30 hacking begins; 1:00 lunch; 4:00 PM submission deadline; 4:15 judging; 5:30 final round top 5 demo live; 6:00 winners.
+- Rules: in person; teams 1-4; all work built during the hackathon (research before is OK); built on Base44 AND Oasis as a CORE part; public GitHub repo or published Base44 app link; AI coding tools OK, idea must be your own; late = not judged; Best Content post live on LinkedIn by 4 PM tagging every listed page.
+- Judging (each /5, 25% each): Design (clear UI, fast to value, user sees how it works); Uniqueness (only AI can do it, specific and surprising); Technical (works live on real data, not a mockup, handles bad inputs, Base44 and Oasis put to work); Business (company not project: real customer, market, money).
+- Challenge text: "brands can now make endless ads but can't tell which ones work." Track 04: "AI-made ads with brand guardrails and proof that they perform." "If an ad agency would look at your demo and say 'we already do that,' pick a harder problem." No chatbot with an ad slapped on it, no slide deck.
+- Submission: project name, track, team name, description 50-300 words, demo video (Loom), published Base44 app link (or public GitHub), how Base44 and Oasis are used, SDKs used (Base44, Oasis, VEED); optional GitHub, LinkedIn post link, cover image. Must state customer and how you make money.
+- Prizes: 1st overall $1,000; Best use of Oasis $500 + $1,000 credits; Best use of VEED: $100 VEED API credits + $20 VEED AI credits + 3 months VEED Pro; Best Content $150. Oasis/VEED/Content open to every team on top of track.
+- Best Content tags: Plug and Play, Base44, localhost:nyc, Somya Gupta, Olivia Iarmak. Pick = post that best shows what you built and why it matters.
+- Resources: Base44 Builder plan coupon (see event Resources tab); VEED API: $25 credits code on Resources tab (first 80, Dec 10-12), docs https://api.veed.io/docs; VEED API does talking video, lip sync, dubbing, reframing for every placement, background removal, audio clean-up, captioned videos. Discord https://discord.gg/pQ4n34ukm
+- New judges vs earlier list: Mateo Pedro (Lance), Jalphy Saint-Louis (feel sceen.), Anubhav Sigdel (Lora, Head of Engineering).

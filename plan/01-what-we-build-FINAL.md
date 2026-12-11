@@ -256,7 +256,9 @@ The others in the table are for later.
 1. **The brief starts in Oasis.** The marketer types the brief in the team room. Base44 reads it and starts the run.
 2. **The agents report in Oasis.** The "Creative Director" agent posts each finished cut as a card.
 3. **The human decides in Oasis.** YES / NO / Change it.
-4. **The results come back to Oasis.** At the end: "Ad B got 34 real taps in the room, the crowd predicted 31."
+4. **The human steers from Oasis.** "Change it: make the hook funnier" typed in the room makes a new cut, which is tested and comes back as a new card. Oasis is the control panel, not a notification. (Section 7e.)
+5. **Oasis remembers the brand's taste.** Every NO and Change note ("too salesy") is saved as the brand's taste and posted to the room's memory. Every later cut follows it. (Section 7f.)
+6. **The results come back to Oasis.** At the end: "Ad B got 34 real taps in the room, the crowd predicted 31."
 
 ### 7c. The approval card
 > **Ad B, cut 2: ready to go live**
@@ -268,8 +270,8 @@ The others in the table are for later.
 > **YES** / **NO** / **Change it**
 
 - **YES:** Base44 saves who approved what and when, makes the tracked link and the QR code.
-- **NO + a reason:** saved as taste data ("too salesy").
-- **Change it + a note** ("make the hook funnier"): goes back to the agent for a new cut, and the loop runs again.
+- **NO + a reason:** saved as taste data ("too salesy"). See 7f.
+- **Change it + a note** ("make the hook funnier"): goes back to the agent for a new cut, and the loop runs again. See 7e.
 
 ### 7d. Technical notes (check at 10:30)
 - REST API: `https://api.joinoasis.com/api/v1`, header `X-API-Key`. Endpoints from a doc summary (check the exact fields): `GET|POST /rooms/{room_id}/messages`, `GET /organizations/{org_id}/pending-approvals`.
@@ -277,6 +279,35 @@ The others in the table are for later.
 - No webhooks are documented, so Base44 **polls** every 5 seconds.
 - **Fallback:** if the card does not work, the agent posts a normal message and the human replies "YES." Base44 reads the reply. Tell the judges.
 - Free plan: 50 teammates, 1,000 messages. Ask the Oasis team at the event for help or credits.
+- **Confirmed from the API docs (research/05):** rooms, messages, teammates (`/agents`), tasks, workflows, members, `GET pending-approvals`. The API **cannot approve** and has **no webhooks**. The API key **posts as the person who made it**, so the poller must ignore our own card and messages from the key's owner.
+
+### 7e. "Change it" from the room: a judge steers the ad live
+**The demo moment:** we hand a judge the phone with the Oasis room open. They type **"Change it: make the hook funnier"**. About a minute later a new card appears in the room with cut 3, its crowd score and what changed. The judge can then tap YES.
+
+**How it works:**
+1. `pollApproval` sees a human message after our card that starts with `CHANGE` (also accept "Change it:"). It saves an Approval with decision `change` and the note.
+2. The Approvals page sees the new `change` Approval and runs the loop **from the frontend** (functions do not call each other):
+   `planFix(variant_id, note)` → `autoFix(edit_plan_id)` → `runArena(new_variant_id)` → `sendToOasis(new_variant_id)`.
+3. While it runs, `sendToOasis` first posts a short status to the room: "On it: making the hook funnier. New cut in about a minute." The judge sees Oasis react at once.
+4. `planFix` turns the note into concrete steps. A note about the hook becomes a **new opening line**: a caption on screen at 0:00 to 0:02, written by the AI in the brand's voice and checked by Brand Guard. It can also move a different moment to 0:00.
+5. The new card says what changed: "New hook: 'Your living room is now a cricket and tennis stadium.' Crowd: swipe 62% → 38%."
+
+**Safety:**
+- A free-text note can ask for anything. `planFix` only knows 4 step types (move a moment, new hook caption, logo at 0:01, captions on). Anything else gets the reply "I can change the hook, the order, the logo and captions today. Try one of those."
+- If VEED cannot render the caption in time, the app shows the new hook as an overlay on the video in the player, labeled "preview". Tell the judges. The plan, the text and the crowd test are still live.
+- The crowd re-test can take 20 to 40 seconds. Fill the wait with the stadium turning seats as ratings arrive.
+
+### 7f. Taste memory: every NO teaches the brand's taste
+**The idea:** a NO or a Change note is not lost. It becomes the brand's taste, and the next cut follows it. This is the moat answer: the more a team uses it, the more it knows their taste.
+
+**How it works (no new entity):**
+1. The taste list is simply every Approval with decision `no` or `change` and a note, for this brand (Approval → Variant → Brief → Brand).
+2. `planFix` and `checkAd` load the newest 10 notes and add them to the prompt: "This brand's taste, from past decisions: 'too salesy', 'no fake hype', 'funnier hooks'. Follow these."
+3. `checkAd` adds taste items to the **brand_guard** Check (no new check kind, so no entity change), with the rule written as "Taste: too salesy (NO from Akhil, 2:14 PM)".
+4. **In Oasis:** after each NO or Change, `sendToOasis` posts "Saved to Sportacle's taste: 'too salesy'. I'll follow this on every future cut." If we created an Oasis teammate, also add the note to its instructions with `PUT /agents/{agent_id}` (check the field name in the docs first). The room is where the team sees and edits its taste.
+5. A small "Brand taste" list on the Brand Kit page shows every saved note, who said it and when.
+
+**Demo line:** "Akhil said NO earlier: too salesy. Watch: the new cut doesn't say 'best ever' anymore, and the card tells you why."
 
 ---
 
@@ -360,7 +391,9 @@ Plan for about 60 prompts or fewer. Use one feature per prompt.
 3. **(0:35 to 1:00) Checks.** Brand Guard: "'best cricket game' breaks our rule 'say cricket AND tennis.'" ABCD: "No brand in the first 5 seconds, no captions."
 4. **(1:00 to 1:30) Arena.** The stadium fills with 1,000 viewers built from the target audience. Seats turn red. "62% would swipe in 2 seconds. The skeptics section hates it."
 5. **(1:30 to 2:00) autoFix.** "The agent moves the six to the first second, puts the brand at 0:01 and adds captions." The new cut plays. The stadium turns green.
-6. **(2:00 to 2:20) Human YES.** On the Oasis phone: the card appears, a teammate taps YES. "The AI crowd predicts. The human decides."
+6. **(2:00 to 2:20) A judge steers from Oasis.** Hand a judge the phone with the Oasis room. The card is there. "You're the brand manager. Type 'Change it' and tell it what you want." They type "make the hook funnier". The room replies at once: "On it." Earlier taste note on screen: "Saved: too salesy." "Every NO teaches it your brand's taste."
+   - While the new cut renders, go to step 7 (the QR). Come back when the new card lands, and the judge taps **YES**. "The AI crowd predicts. The human decides."
+   - **Backup:** if the live change is slow, show the YES on the existing card and show the new cut when it arrives during Q&A.
 7. **(2:20 to 2:45) Proof.** "Scan this QR now. You are section 7." Gold seats light up live. "The crowd predicted ad B. This room picked ad B." Then the real Instagram post: "We posted this at noon. Here are its real numbers."
 8. **(2:45 to 3:00) Business.** "Small brands and creators pay monthly for a creative team that tests and fixes ads before they spend. We start with Sportacle. Real people decide."
 
@@ -454,9 +487,10 @@ Write down one exact quote and one price. Use the best quote in the pitch.
 |---|---|
 | "How accurate is the AI crowd?" | "We do not claim accuracy. Research shows AI crowds make people too alike. That is why we build the crowd from real audience data, use more than one model, and let real clicks set the weights. Today the room checked it live." |
 | "Isn't this just another ad scorer?" | "A score stops at 'this is bad.' We fix the video, test the fix on your audience, get a human YES and prove it with real clicks." |
-| "Why Oasis?" | "Ads need a human YES before money moves. Oasis is where the team and the agents work together. The brief starts there and the YES happens there." |
+| "Why Oasis?" | "Ads need a human YES before money moves. Oasis is where the team and the agents work together. The brief starts there, the team steers the ad there ('Change it: funnier hook'), the brand's taste lives there, and the YES happens there." |
+| "What if someone types nonsense in 'Change it'?" | "The agent only makes edits it can do well today: the hook, the order, the logo and captions. Anything else, it says so in the room. And the new cut still has to pass Brand Guard and the crowd." |
 | "Why would a small brand pay?" | "One bad ad wastes more than a month of the plan. And today no one checks the AI's ads before they go out." |
-| "What is the data moat?" | "Every YES and NO teaches the brand's taste, and every real click calibrates the crowd. Later we train our own watch-time model on real retention data." |
+| "What is the data moat?" | "Every NO and Change note becomes the brand's taste memory, and the next cut follows it. You saw it live: 'too salesy' went in, and the next cut dropped the hype. Every real click calibrates the crowd. Later we train our own watch-time model on real retention data." |
 | "Did you use a brain model?" | "We looked at Meta's TRIBE v2. It is non-commercial, and a 2026 study found its brain signal did not match YouTube's 'most replayed' data. So we chose rules we can check and real clicks." |
 
 ---

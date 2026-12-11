@@ -160,10 +160,10 @@ Then test it for real inside `checkAd` (Mark's prompt M1).
 | `checkAd` | variant_id | 2 Check records | `{ok, data:{brand_guard, abcd}}` |
 | `buildCrowd` | brief_id | Sections + 1,000 Personas | `{ok, data:{sections}}` |
 | `runArena` | variant_id | Ratings (in groups of 50) + ArenaResult | `{ok, data:{arena_result_id}}` |
-| `planFix` | variant_id | EditPlan | `{ok, data:{steps}}` |
+| `planFix` | variant_id, note (optional, from "Change it") | EditPlan | `{ok, data:{edit_plan_id, steps}}` or `{ok:false, error:"cannot_do", message}` |
 | `autoFix` | edit_plan_id | a new Variant | `{ok, data:{variant_id}}` |
-| `sendToOasis` | variant_id | (posts the card) | `{ok}` |
-| `pollApproval` | variant_id | Approval | `{ok, data:{decision}}` |
+| `sendToOasis` | variant_id, kind (card / status / taste), text (for status and taste) | (posts to the room) | `{ok}` |
+| `pollApproval` | variant_id | Approval | `{ok, data:{decision, note}}` |
 | `vote` | brief_id, variant_id, voter_id | RoomVote | `{ok}` |
 
 Akhil builds the UI against these names. Until Mark's function is ready, Akhil uses a **"Load demo data"** button that writes fake Ratings, so the stadium work does not wait.
@@ -217,14 +217,27 @@ Implement runArena(variant_id). Load the 1,000 Personas and the two Check record
 ```text
 Implement sendToOasis(variant_id) and pollApproval(variant_id). Use the secrets OASIS_API_KEY and OASIS_ROOM_ID. sendToOasis sends POST https://api.joinoasis.com/api/v1/rooms/{OASIS_ROOM_ID}/messages with the header X-API-Key and a message that says: the ad name and cut number, the Brand Guard result, the list of edits the AI made, the four crowd scores, and "Reply YES, NO or CHANGE + a note". pollApproval sends GET to the same messages URL, finds the newest human message after our card that starts with YES, NO or CHANGE, and saves an Approval (decision, note, approver name, source "oasis"); on YES it sets the Variant status to approved. On the Approvals page only, show each Variant with its card text, a "Send to Oasis" button, the live status (poll every 5 seconds) and a fallback "Approve here" button that saves an Approval with source "app". Log the raw Oasis response on an error so we can fix the field names.
 ```
-First read the real field names in the Oasis docs (https://joinoasis.com/docs/overview) and correct the URL and body in this prompt. The endpoints above come from a summary.
+The endpoints are confirmed in the docs (`research/05`). Check the exact message body fields at https://joinoasis.com/docs/api before sending. **Important:** the API key posts as the person who made it. `pollApproval` must skip our own card and any message from the key's owner, so in the demo the YES/CHANGE must come from Akhil's or a judge's account.
+
+**M3b. "Change it" loop + taste memory (30 min, right after M3 works).** See plan 01, sections 7e and 7f.
+```text
+Extend the Oasis loop. Do not change any entity.
+1) pollApproval: also accept messages that start with "Change it:" as decision "change". Save the text after the colon as the note. Ignore messages written by the API key owner.
+2) sendToOasis: add an input kind. kind "card" (default) posts the full card as now. kind "status" posts the given text as a short message (for example "On it: making the hook funnier. New cut in about a minute."). kind "taste" posts "Saved to <brand name>'s taste: '<note>'. I'll follow this on every future cut."
+3) On the Approvals page only: when a new Approval has decision "no" or "change" with a note, call sendToOasis with kind "taste". When the decision is "change", run this chain from the page, one call after another, showing each step: sendToOasis(kind "status") → planFix(variant_id, note) → autoFix(edit_plan_id) → runArena(new variant_id) → sendToOasis(new variant_id, kind "card"). If planFix returns error "cannot_do", post its message to the room with kind "status" and stop.
+4) On the Brand Kit page only: add a "Brand taste" list that shows every Approval note with decision "no" or "change" for this brand, with who said it and when.
+```
+**Who replies in the demo:** a judge on Akhil's phone (Akhil's Oasis account), never Mark's account.
 
 **M4. planFix + autoFix (40 min)**
 ```text
-Implement planFix(variant_id): from the failed Check items, strongest_moment_seconds, dead_seconds and the ArenaResult, write an EditPlan with at most 3 steps, in this order of priority: (1) move the strongest moment to 0:00 if swipe_pct is over 40, (2) show the brand name and logo at 0:01 if "brand in first 5 seconds" failed, (3) add captions if "on-screen text" failed. Each step has type, from_seconds, to_seconds, text and reason.
+Implement planFix(variant_id, note optional): from the failed Check items, strongest_moment_seconds, dead_seconds and the ArenaResult, write an EditPlan with at most 3 steps, in this order of priority: (1) move the strongest moment to 0:00 if swipe_pct is over 40, (2) show the brand name and logo at 0:01 if "brand in first 5 seconds" failed, (3) add captions if "on-screen text" failed. Each step has type, from_seconds, to_seconds, text and reason. Allowed step types only: move_moment, hook_caption, logo, captions.
+TASTE: load the 10 newest Approval notes with decision "no" or "change" for this Brand (Approval → Variant → Brief → Brand) and tell the model to follow them. Put the taste notes it followed in each step's reason.
+NOTE (from "Change it"): if a note is given, it comes first. A note about the opening or the hook becomes a hook_caption step: a new opening line, at most 8 words, on screen at 0:00 to 0:02, in the Brand's voice, following must_say, banned_phrases and the taste notes. If the note asks for something none of the 4 step types can do, return { ok: false, error: "cannot_do", message: "I can change the hook, the order, the logo and captions today. Try one of those." }.
+Also in checkAd: add the same taste notes to the Brand Guard call, and return any break as an item in the brand_guard Check with the rule written as "Taste: <note> (<decision> from <approver>, <time>)".
 Implement autoFix(edit_plan_id): [fill in after reading the VEED API docs: which calls do captions, trim and overlay]. Save the output as a new Variant (cut_number + 1, parent_variant_id, status fixed) and copy the Checks with the fixed items marked as pass.
 ```
-Read https://api.veed.io/docs first. **If VEED cannot do an edit in time:** make the fixed cut by hand once (any editor), upload it, and let `autoFix` attach that file as the new Variant. Tell the judges that the cut is pre-rendered. The edit plan itself is live and real.
+Read https://api.veed.io/docs first. The hook_caption step is the one the live "Change it" demo needs most: a text overlay at 0:00 to 0:02. **If VEED cannot render it in time,** autoFix creates the new Variant with the same video_url (no entity change: the hook text stays in the EditPlan whose output_variant_id is the new Variant), and the Arena and Fix pages read that EditPlan and show the hook text as an overlay on the player, labeled "preview". (A pre-rendered cut cannot work here, because the judge's note is live.) **If VEED cannot do the other edits in time:** make the fixed cut by hand once (any editor), upload it, and let `autoFix` attach that file as the new Variant. Tell the judges that the cut is pre-rendered. The edit plan itself is live and real.
 
 **M5. vote + go (10 min)**
 ```text
@@ -242,12 +255,12 @@ Implement vote(brief_id, variant_id, voter_id): create one RoomVote; if this vot
 | 12:45 to 1:45 | **A2 (stadium)** with demo data | M2 |
 | 1:45 to 2:15 | A3 | M3 |
 | **2:15** | **Merge both branches to main. Run the real flow one time.** | Same |
-| 2:15 to 2:50 | A4 | M4, M5 |
+| 2:15 to 2:50 | A4; the "preview" hook overlay on the player | M4, **M3b ("Change it" + taste)**, M5 |
 | **2:50** | **Second merge. Publish.** Full run 3 times | Same. Fix only what blocks the demo |
 | **3:20** | **Freeze.** Record the Loom | LinkedIn post (5 tags), submission text |
 | **3:45** | **Submit.** | Check the links open in a private window |
 
-**If we are late at 2:15, cut in this order:** live VEED render (use the pre-rendered cut) → `go` link → section bars → quotes. **Never cut:** the stadium, the Oasis YES, the vote QR.
+**If we are late at 2:15, cut in this order:** live VEED render (use the pre-rendered cut) → `go` link → section bars → quotes. **Never cut:** the stadium, the Oasis YES, the vote QR. **Keep "Change it" from Oasis if at all possible** (it is the Oasis prize moment); if short on time, drop the Brand taste list on Brand Kit first, then the taste item in checkAd, and keep only "taste notes in the planFix prompt" + the "Saved to taste" room message.
 
 **If a branch merge fails:** do not fight it. Both people work on main, and the prompts go into the shared queue.
 
@@ -258,4 +271,6 @@ Implement vote(brief_id, variant_id, voter_id): create one RoomVote; if this vot
 - A bad upload (too long, wrong type) shows a clear message.
 - A full run works 3 times in a row.
 - The Oasis room shows our card, and a YES in the room flips the status.
+- "Change it: make the hook funnier" from Akhil's account makes a new card in the room within about a minute, and the taste note shows on the Brand Kit page.
+- A NO with "too salesy" changes the next cut, and the card says so.
 - No key appears in any prompt or page.
